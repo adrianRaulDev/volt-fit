@@ -1,0 +1,26 @@
+﻿# Back-end (Java / Maven)
+**/target/
+*.class
+*.jar
+*.war
+*.log
+
+# Front-end & Playwright (Node / Angular)
+**/node_modules/
+**/dist/
+**/.angular/
+npm-debug.log*
+
+# IDEs & Ferramentas locais
+**/.idea/
+**/.junie/
+**/.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Segredos & Arquivos temporários
+.env
+.env.*
+!.env.example
+*.zip

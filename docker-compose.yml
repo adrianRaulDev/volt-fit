@@ -1,0 +1,80 @@
+# Orquestração Full-Stack: coloque a pasta voltfit-web/ ao lado de voltfit-api/ e execute:
+# docker compose -f docker-compose.fullstack.yml up --build -d
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: voltfit-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: voltfit
+      POSTGRES_USER: voltfit
+      POSTGRES_PASSWORD: voltfit_secret
+    ports:
+      - "5432:5432"
+    volumes:
+      - voltfit_pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voltfit -d voltfit"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - voltfit-net
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: voltfit-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - voltfit-net
+
+  api:
+    build:
+      context: ./voltfit-api
+      dockerfile: Dockerfile
+    container_name: voltfit-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/voltfit
+      DB_USER: voltfit
+      DB_PASS: voltfit_secret
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_SMTP_AUTH: "false"
+      MAIL_STARTTLS: "false"
+      MAIL_FROM: no-reply@voltfit.app
+      FRONTEND_URL: http://localhost:4200
+      JWT_SECRET: dm9sdGZpdC1zdXBlci1zZWNyZXQta2V5LXBhcmEtand0LWhzMjU2LTIwMjY=
+    ports:
+      - "8080:8080"
+    networks:
+      - voltfit-net
+
+  web:
+    build:
+      context: ./voltfit-web
+      dockerfile: Dockerfile
+    container_name: voltfit-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "4200:80"
+    networks:
+      - voltfit-net
+
+volumes:
+  voltfit_pgdata:
+
+networks:
+  voltfit-net:
+    driver: bridge
