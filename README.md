@@ -187,11 +187,11 @@ Em ambiente produtivo, forneça obrigatoriamente as variáveis de ambiente abaix
 
 | Dashboard Bento (Hoje) | HUD de Treino ao Vivo & Epley |
 | :---: | :---: |
-| ![Dashboard Hoje](docs/images/dashboard-hoje.png) | ![Treino ao Vivo](docs/images/treino-ao-vivo.png) |
+| ![Dashboard Hoje](docs/images/hoje.png) | ![Treino ao Vivo](docs/images/treino-ativo.png) |
 
 | Evolução (1RM & Volume) | Painel Admin & Configuração SMTP |
 | :---: | :---: |
-| ![Evolução 1RM](docs/images/evolucao.png) | ![Painel Admin](docs/images/painel-admin-smtp.png) |
+| ![Evolução 1RM](docs/images/evolucao.png) | ![Painel Admin](docs/images/admin-email.png) |
 
 ## Autor
 
