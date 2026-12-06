@@ -12,7 +12,7 @@ Este projeto resolve esses problemas oferecendo:
 - **Experiência Offline-First (PWA)** que permite criar fichas, registrar séries e lançar medidas corporais sem conexão, enfileirando as operações em uma fila **FIFO** com reconciliação automática ao reconectar.
 - **Governança de acessos (RBAC)** com fluxo completo de solicitação de conta, aprovação ou recusa pelo administrador, ativação/desativação de usuários e central de alertas no aplicativo.
 - **Notificações por e-mail sem redeploy**, com templates HTML na identidade visual do sistema e painel administrativo para configurar destinatários e servidor SMTP real (Gmail, Outlook, Brevo) com fallback automático para **Mailpit** em desenvolvimento.
-- **Arquitetura containerizada e testada**, com Docker Compose, PostgreSQL com colunas `JSONB`, documentação Swagger/OpenAPI e suíte de testes automatizados.
+- **Arquitetura containerizada e testada**, com Docker Compose, PostgreSQL com colunas `JSONB`, migrações versionadas com **Flyway**, documentação Swagger/OpenAPI e suíte de testes automatizados.
 
 ## Principais Funcionalidades
 
@@ -43,12 +43,12 @@ flowchart LR
     end
 
     subgraph Infra["Infraestrutura (Docker Compose)"]
-        DB[("PostgreSQL 16<br/>Relacional + JSONB")]
+        DB[("PostgreSQL 16<br/>Flyway Migrations + JSONB")]
         MAIL[("SMTP Dinâmico<br/>Gmail / Brevo / Mailpit")]
     end
 
     UI <-->|"HTTP/HTTPS · JSON + Bearer JWT"| SEC
-    SVC <-->|"Spring Data JPA / Hibernate"| DB
+    SVC <-->|"Spring Data JPA / Hibernate (validate)"| DB
     SVC -->|"Spring Mail (@Async / Teste)"| MAIL
 ```
 
@@ -56,16 +56,16 @@ flowchart LR
 
 | Camada | Tecnologias |
 | ----- | ----- |
-| **Back-end** | Java 21, Spring Boot 3.4.2, Spring Security 6, Spring Data JPA, JJWT 0.12.6, Spring Mail, SpringDoc OpenAPI 2.8.5 (Swagger), Lombok |
+| **Back-end** | Java 21, Spring Boot 3.4.2, Spring Security 6, Spring Data JPA, Flyway, JJWT 0.12.6, Spring Mail, SpringDoc OpenAPI 2.8.5 (Swagger), Lombok |
 | **Front-end** | Angular 19 (Standalone Components, Signals & View Transitions), TypeScript, Angular PWA (`@angular/service-worker`), Nginx 1.27 |
-| **Banco & E-mail** | PostgreSQL 16 (colunas `JSONB`), H2 (testes), Mailpit (SMTP local) / SMTP Externo configurável |
+| **Banco & E-mail** | PostgreSQL 16 (colunas `JSONB` + Flyway), H2 (testes), Mailpit (SMTP local) / SMTP Externo configurável |
 | **Qualidade & Infra** | JUnit 5, Mockito, AssertJ, Spring MockMvc, Docker & Docker Compose, Maven |
 
 ## Diferenciais de Segurança e Engenharia
 
 - **Controle de Acesso (RBAC + Ownership):** Separação estrita entre rotas públicas (`/api/auth/**`), rotas de atleta (`/api/workouts/**`) e rotas administrativas (`/api/admin/**`), garantindo isolamento total dos treinos, fichas e métricas por usuário autenticado.
 - **Autenticação JWT Stateless:** Senhas protegidas com `BCrypt`, emissão e validação de tokens via `JJWT 0.12.6` e bloqueio de contas inativas ou pendentes de aprovação diretamente no fluxo de autenticação.
-- **Persistência Híbrida (Relacional + JSONB):** Entidades de usuários, solicitações, alertas e configurações SMTP modeladas relacionalmente, combinadas com colunas `JSONB` no PostgreSQL para armazenar listas flexíveis de exercícios e séries com alta performance.
+- **Schema Versionado e Persistência Híbrida (Flyway + JSONB):** Evolução do banco controlada por migrações **Flyway** (`V1__init_schema.sql`) com Hibernate em modo `ddl-auto: validate`, combinando tabelas relacionais (usuários, solicitações, alertas e SMTP) com colunas `JSONB` para listas flexíveis de exercícios e séries.
 - **Resiliência Offline-First:** Fila FIFO por usuário em `localStorage` com tratamento de erros transitórios de rede e mapeamento automático de `tempId → UUID` (ex.: criar uma ficha offline e registrar um treino nessa mesma ficha antes de reconectar).
 - **Segurança no Envio de E-mails:** Escape de entradas dinâmicas com `HtmlUtils.htmlEscape` nos templates HTML, senha SMTP ocultada nas respostas da API (`@JsonIgnore` + indicador booleano `hasPassword`), envios não bloqueantes com `@Async` e fallback automático para Mailpit quando o SMTP real estiver desativado.
 - **Documentação Interativa:** Swagger UI configurado com esquema `bearerAuth` e `persist-authorization: true`, permitindo testar todos os endpoints autenticados diretamente pelo navegador.
@@ -74,8 +74,6 @@ flowchart LR
 
 ```text
 .
-├── db/
-│   └── init.sql                         # Schema inicial PostgreSQL (JSONB + mail_settings + índices)
 ├── docs/
 │   └── images/                          # Capturas de tela para o README
 ├── docker-compose.yml                   # Orquestração: PostgreSQL 16, Mailpit, API e Angular/Nginx
@@ -94,7 +92,8 @@ flowchart LR
 │       │   │   ├── repository/          # 7 repositórios Spring Data JPA
 │       │   │   └── service/             # AuthService, AdminService, WorkoutService, EmailService, EmailTemplateService
 │       │   └── resources/
-│       │       └── application.yml
+│       │       ├── application.yml
+│       │       └── db/migration/        # V1__init_schema.sql (Flyway: JSONB + mail_settings + índices)
 │       └── test/
 │           ├── java/com/voltfit/api/    # Suíte de testes unitários e integração (22 testes)
 │           └── resources/
@@ -125,8 +124,8 @@ flowchart LR
 ### 1. Clone o repositório
 
 ```bash
-git clone https://github.com/adrianRaulDev/voltfit.git
-cd voltfit
+git clone https://github.com/adrianRaulDev/volt-fit.git
+cd volt-fit
 ```
 
 ### 2. Suba toda a stack com Docker Compose
@@ -135,7 +134,7 @@ cd voltfit
 docker compose up --build -d
 ```
 
-> O `DataSeeder` cria automaticamente as contas padrão de demonstração e o PostgreSQL inicializa o schema completo (incluindo a tabela `mail_settings`).
+> Na inicialização, o **Flyway** aplica automaticamente a migration `V1__init_schema.sql` (criando todas as tabelas, índices e `mail_settings`), o Hibernate valida o schema (`ddl-auto: validate`) e o `DataSeeder` cria as contas padrão de demonstração.
 
 ### 3. Acesse a aplicação
 
