@@ -70,6 +70,14 @@ class RbacIntegrationTest {
     }
 
     @Test
+    @DisplayName("Endpoint de health deve permanecer público")
+    void healthEndpointShouldBePublic() throws Exception {
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
     @DisplayName("Perfil USER deve acessar /api/workouts/** e receber 403 em todas as rotas /api/admin/**")
     void userRoleShouldAccessWorkoutsAndBeForbiddenOnAdminRoutes() throws Exception {
         String userJwt = authenticate("atleta@voltfit.app", "123456");
