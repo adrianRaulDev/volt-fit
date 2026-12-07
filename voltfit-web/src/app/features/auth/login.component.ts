@@ -89,34 +89,6 @@ import { AuthService } from '../../core/services/auth.service';
               <path d="M5 12h14m-6-6 6 6-6 6" />
             </svg>
           </button>
-
-          <div class="demo-box">
-            <span class="eyebrow">Acesso rápido (Demo)</span>
-            <div class="demo-grid">
-              <button type="button" class="demo-chip" (click)="fillDemo('admin')">
-                <span class="chip-icon lime">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-                  </svg>
-                </span>
-                <div>
-                  <strong>Admin</strong>
-                  <small>Painel &amp; aprovações</small>
-                </div>
-              </button>
-              <button type="button" class="demo-chip" (click)="fillDemo('user')">
-                <span class="chip-icon">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
-                  </svg>
-                </span>
-                <div>
-                  <strong>Atleta</strong>
-                  <small>Treinos &amp; Epley</small>
-                </div>
-              </button>
-            </div>
-          </div>
         </form>
       } @else {
         <form [formGroup]="requestForm" (ngSubmit)="onRequestAccount()" class="card card-glass form-stack animate-in delay-2">
@@ -292,42 +264,6 @@ import { AuthService } from '../../core/services/auth.service';
     .alert svg { flex-shrink: 0; margin-top: 1px; }
     .alert.ok { background: var(--lime-dim); color: var(--lime); border: 1px solid var(--lime-border); }
     .alert.err { background: var(--danger-dim); color: var(--danger); border: 1px solid rgba(255, 77, 94, 0.35); }
-    .demo-box {
-      border-top: 1px solid var(--border);
-      padding-top: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .demo-chip {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      text-align: left;
-      padding: 10px;
-      border-radius: 12px;
-      background: var(--bg-elevated);
-      border: 1px solid var(--border);
-      color: var(--text);
-      cursor: pointer;
-      transition: border-color 0.18s ease, transform 0.14s ease, background 0.18s ease;
-    }
-    .demo-chip:hover { border-color: var(--lime-border); background: var(--surface-2); }
-    .demo-chip:active { transform: scale(0.97); }
-    .demo-chip strong { display: block; font-size: 0.8rem; }
-    .demo-chip small { display: block; font-size: 0.68rem; color: var(--muted); }
-    .chip-icon {
-      width: 30px;
-      height: 30px;
-      border-radius: 9px;
-      background: var(--surface-2);
-      color: var(--text-soft);
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-    }
-    .chip-icon.lime { background: var(--lime-dim); color: var(--lime); }
     .hint { color: var(--muted); font-size: 0.77rem; text-align: center; line-height: 1.45; }
     .auth-foot {
       display: flex;
@@ -364,14 +300,6 @@ export class LoginComponent {
   setMode(m: 'login' | 'request'): void {
     this.mode.set(m);
     this.feedback.set(null);
-  }
-
-  fillDemo(type: 'admin' | 'user'): void {
-    this.loginForm.setValue(
-      type === 'admin'
-        ? { email: 'admin@voltfit.app', password: 'admin123' }
-        : { email: 'atleta@voltfit.app', password: '123456' }
-    );
   }
 
   async onLogin(): Promise<void> {
