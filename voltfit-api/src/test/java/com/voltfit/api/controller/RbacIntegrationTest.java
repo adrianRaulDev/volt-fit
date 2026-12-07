@@ -14,6 +14,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 
 import java.util.Map;
 
@@ -54,9 +55,17 @@ class RbacIntegrationTest {
     }
 
     @Test
-    @DisplayName("Documentação OpenAPI deve permanecer pública")
-    void openApiEndpointShouldBePublic() throws Exception {
+    @DisplayName("Documentação OpenAPI deve exigir perfil ADMIN")
+    void openApiEndpointShouldRequireAdminRole() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/v3/api-docs")
+                        .with(httpBasic("atleta@voltfit.app", "123456")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/v3/api-docs")
+                        .with(httpBasic("admin@voltfit.app", "admin123")))
                 .andExpect(status().isOk());
     }
 
