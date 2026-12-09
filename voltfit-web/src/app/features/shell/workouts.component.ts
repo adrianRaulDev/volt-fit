@@ -17,6 +17,110 @@ import {
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
 
+const OTHER_OPTION = '__OUTRO__';
+
+const SPLIT_TAGS = [
+  'PPL',
+  'Upper',
+  'Lower',
+  'Upper/Lower',
+  'ABC',
+  'ABCD',
+  'Full Body',
+  'Geral',
+] as const;
+
+type RepProfileKey = 'strength' | 'hypertrophy' | 'hypertrophy_high' | 'conditioning';
+
+interface RepProfile {
+  key: RepProfileKey;
+  label: string;
+  repMin: number;
+  repMax: number;
+  targetRir: number;
+  defaultRest: number;
+}
+
+const REP_PROFILES: RepProfile[] = [
+  { key: 'strength', label: 'Força (4–6 reps • RIR 2)', repMin: 4, repMax: 6, targetRir: 2, defaultRest: 150 },
+  { key: 'hypertrophy', label: 'Hipertrofia (8–12 reps • RIR 1)', repMin: 8, repMax: 12, targetRir: 1, defaultRest: 90 },
+  { key: 'hypertrophy_high', label: 'Hipertrofia Alta (10–15 reps • RIR 1)', repMin: 10, repMax: 15, targetRir: 1, defaultRest: 75 },
+  { key: 'conditioning', label: 'Resistência (12–16 reps • RIR 1)', repMin: 12, repMax: 16, targetRir: 1, defaultRest: 60 },
+];
+
+const EXERCISE_CATALOG: Record<string, string[]> = {
+  Peito: [
+    'Supino Reto com Barra',
+    'Supino Inclinado com Halteres',
+    'Supino Máquina Convergente',
+    'Supino Máquina',
+    'Crucifixo Máquina (Peck Deck)',
+    'Crossover na Polia',
+  ],
+  Costas: [
+    'Puxada Frontal Aberta',
+    'Puxada Triângulo',
+    'Remada Curvada',
+    'Remada Apoiada no Peito',
+    'Remada Máquina',
+    'Remada Baixa na Polia',
+    'Barra Fixa',
+  ],
+  Ombro: [
+    'Desenvolvimento Halteres',
+    'Desenvolvimento Máquina',
+    'Elevação Lateral Halteres',
+    'Elevação Lateral no Cabo',
+    'Elevação Frontal',
+    'Face Pull na Polia',
+  ],
+  Bíceps: [
+    'Rosca Direta Barra W',
+    'Rosca Alternada',
+    'Rosca Martelo',
+    'Rosca Scott',
+    'Rosca no Cabo',
+  ],
+  Tríceps: [
+    'Tríceps Corda na Polia',
+    'Tríceps Testa',
+    'Tríceps Francês',
+    'Mergulho na Paralela',
+  ],
+  Quadríceps: [
+    'Agachamento Livre',
+    'Agachamento no Smith',
+    'Agachamento Frontal com Halteres',
+    'Agachamento Hack',
+    'Leg Press 45°',
+    'Cadeira Extensora',
+    'Búlgaro com Halteres',
+  ],
+  Posterior: [
+    'Stiff com Halteres',
+    'Levantamento Terra Romeno',
+    'Mesa Flexora',
+    'Cadeira Flexora',
+    'Cadeira Flexora + Glúteo Máquina',
+  ],
+  Glúteo: [
+    'Elevação Pélvica',
+    'Cadeira Abdutora',
+    'Glúteo na Polia',
+  ],
+  Panturrilha: [
+    'Panturrilha em Pé',
+    'Panturrilha Sentado',
+    'Panturrilha no Leg Press',
+  ],
+  Core: [
+    'Prancha Abdominal',
+    'Abdominal Supra na Polia',
+    'Elevação de Pernas',
+  ],
+  Geral: [],
+};
+
 @Component({
   selector: 'app-workouts',
   standalone: true,
@@ -232,9 +336,27 @@ import {
             </div>
 
             <div class="grid-2">
-              <input class="input" [(ngModel)]="newName" placeholder="Nome (ex.: Push A)" />
-              <input class="input" [(ngModel)]="newSplitTag" placeholder="Tag (PPL, ABC...)" />
+              <div class="field">
+                <label>Nome da ficha</label>
+                <input class="input" [(ngModel)]="newName" placeholder="Ex.: Push A" />
+              </div>
+              <div class="field">
+                <label>Categoria</label>
+                <select class="select" [(ngModel)]="selectedSplitTag">
+                  @for (tag of splitTags; track tag) {
+                    <option [value]="tag">{{ tag }}</option>
+                  }
+                  <option [value]="otherOption">Outro</option>
+                </select>
+              </div>
             </div>
+
+            @if (selectedSplitTag === otherOption) {
+              <div class="field animate-in">
+                <label>Categoria personalizada</label>
+                <input class="input" [(ngModel)]="customSplitTag" placeholder="Ex.: Push/Pull, Foco Costas..." />
+              </div>
+            }
 
             <div class="builder-box stack-sm">
               <div class="row-between">
@@ -243,21 +365,85 @@ import {
                   <button type="button" class="link-btn" (click)="cancelDraftExerciseEdit()">Cancelar edição</button>
                 }
               </div>
+
               <div class="grid-2">
-                <input class="input" [(ngModel)]="draftExName" placeholder="Ex.: Supino Reto" />
-                <input class="input" [(ngModel)]="draftMuscle" placeholder="Músculo (Peito)" />
+                <div class="field">
+                  <label>Grupo muscular</label>
+                  <select
+                    class="select"
+                    [ngModel]="draftMuscle"
+                    (ngModelChange)="onMuscleGroupChange($event)">
+                    @for (group of muscleGroups; track group) {
+                      <option [value]="group">{{ group }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label>Exercício</label>
+                  <select class="select" [(ngModel)]="selectedExercise">
+                    @for (exName of currentExerciseOptions; track exName) {
+                      <option [value]="exName">{{ exName }}</option>
+                    }
+                    <option [value]="otherOption">Outro (digitar manualmente)</option>
+                  </select>
+                </div>
               </div>
-              <div class="grid-3">
-                <select class="select" [(ngModel)]="draftInc">
-                  <option [ngValue]="1">±1 kg</option>
-                  <option [ngValue]="2">±2 kg</option>
-                  <option [ngValue]="2.5">±2,5 kg</option>
-                  <option [ngValue]="5">±5 kg</option>
+
+              @if (selectedExercise === otherOption) {
+                <div class="field animate-in">
+                  <label>Nome do exercício</label>
+                  <input class="input" [(ngModel)]="customExName" placeholder="Digite o nome do exercício..." />
+                </div>
+              }
+
+              <div class="field">
+                <label>Abordagem / Faixa de repetições</label>
+                <select
+                  class="select"
+                  [ngModel]="draftProfile"
+                  (ngModelChange)="onProfileChange($event)">
+                  @for (prof of repProfiles; track prof.key) {
+                    <option [value]="prof.key">{{ prof.label }}</option>
+                  }
                 </select>
-                <input class="input mono" type="number" min="1" max="8" [(ngModel)]="draftSets" placeholder="Séries" />
-                <input class="input mono" type="number" min="30" max="300" step="15" [(ngModel)]="draftRest" placeholder="Desc. (s)" />
               </div>
-              <button type="button" class="btn btn-ghost btn-sm" (click)="saveDraftExercise()">
+
+              <div class="grid-3">
+                <div class="field">
+                  <label>Séries</label>
+                  <select class="select mono" [(ngModel)]="draftSets">
+                    @for (s of setOptions; track s) {
+                      <option [ngValue]="s">{{ s }} séries</option>
+                    }
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label>Incremento</label>
+                  <select class="select mono" [(ngModel)]="draftInc">
+                    <option [ngValue]="1">±1 kg</option>
+                    <option [ngValue]="2">±2 kg</option>
+                    <option [ngValue]="2.5">±2,5 kg</option>
+                    <option [ngValue]="5">±5 kg</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label>Descanso</label>
+                  <select class="select mono" [(ngModel)]="draftRest">
+                    @for (sec of restOptions; track sec) {
+                      <option [ngValue]="sec">{{ sec }}s</option>
+                    }
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                [disabled]="!canAddDraftExercise"
+                (click)="saveDraftExercise()">
                 {{ editingDraftExId() ? 'Atualizar Exercício' : '+ Incluir Exercício na Ficha' }}
               </button>
             </div>
@@ -290,7 +476,7 @@ import {
                     </button>
                     <div class="draft-info">
                       <strong>{{ item.name }}</strong>
-                      <small class="muted mono">{{ item.muscleGroup }} • {{ item.targetSets }}×{{ item.repMin }}-{{ item.repMax }} • ±{{ item.increment }}kg</small>
+                      <small class="muted mono">{{ item.muscleGroup }} • {{ item.targetSets }}×{{ item.repMin }}-{{ item.repMax }} • RIR {{ item.targetRir }} • ±{{ item.increment }}kg</small>
                     </div>
                     <div class="draft-actions">
                       <button type="button" class="btn btn-ghost btn-sm" (click)="editDraftExercise(item)">Editar</button>
@@ -303,7 +489,7 @@ import {
 
             <button
               class="btn btn-lime"
-              [disabled]="!newName.trim() || (draftExercises().length === 0 && !draftExName.trim())"
+              [disabled]="!newName.trim() || draftExercises().length === 0"
               (click)="saveRoutine()">
               {{ editingRoutineId() ? 'Salvar Alterações' : 'Salvar Ficha' }}
             </button>
@@ -361,7 +547,7 @@ import {
     .row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .field label { font-size: 0.76rem; font-weight: 600; color: var(--text-soft); }
     .range { width: 100%; accent-color: var(--lime); }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -398,8 +584,20 @@ import {
       border-color: var(--lime-border);
       background: var(--lime-dim);
     }
-    .draft-row strong { display: block; font-size: 0.84rem; }
-    .draft-row small { font-size: 0.72rem; }
+    .draft-row strong {
+      display: block;
+      font-size: 0.84rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .draft-row small {
+      display: block;
+      font-size: 0.71rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .draft-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .routine-card { display: flex; flex-direction: column; gap: 12px; }
     .routine-card h3 { font-size: 1.05rem; font-weight: 800; margin-top: 6px; letter-spacing: -0.02em; }
@@ -408,6 +606,7 @@ import {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
       font-size: 0.8rem;
       padding: 7px 10px;
       border-radius: 10px;
@@ -584,7 +783,14 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
   ws = inject(WorkoutService);
   private route = inject(ActivatedRoute);
 
-  activeRoutine = signal<Routine | null>(null);
+  readonly otherOption = OTHER_OPTION;
+  readonly splitTags = SPLIT_TAGS;
+  readonly repProfiles = REP_PROFILES;
+  readonly muscleGroups = Object.keys(EXERCISE_CATALOG);
+  readonly setOptions = [1, 2, 3, 4, 5, 6, 7, 8];
+  readonly restOptions = [45, 60, 75, 90, 120, 150, 180];
+
+  activeRoutine = signal<Routine | null >(null);
   liveExercises = signal<LoggedExercise[]>([]);
   restLeft = signal(0);
   elapsedSec = signal(0);
@@ -600,9 +806,12 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
 
   // Builder state
   newName = '';
-  newSplitTag = 'Personalizada';
-  draftExName = '';
-  draftMuscle = 'Geral';
+  selectedSplitTag = 'PPL';
+  customSplitTag = '';
+  draftMuscle = 'Peito';
+  selectedExercise = EXERCISE_CATALOG['Peito'][0];
+  customExName = '';
+  draftProfile: RepProfileKey = 'hypertrophy';
   draftInc: LoadIncrement = 2;
   draftSets = 3;
   draftRest = 90;
@@ -631,6 +840,14 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
   });
 
   elapsedLabel = computed(() => this.formatSec(this.elapsedSec()));
+
+  get currentExerciseOptions(): string[] {
+    return EXERCISE_CATALOG[this.draftMuscle] ?? [];
+  }
+
+  get canAddDraftExercise(): boolean {
+    return this.getResolvedExerciseName().length > 0;
+  }
 
   ngOnInit(): void {
     const startId = this.route.snapshot.queryParamMap.get('start');
@@ -664,7 +881,16 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
     this.resetBuilderState();
     this.editingRoutineId.set(rt.id);
     this.newName = rt.name;
-    this.newSplitTag = rt.splitTag || 'Personalizada';
+
+    const tag = (rt.splitTag || '').trim();
+    if (SPLIT_TAGS.includes(tag as (typeof SPLIT_TAGS)[number])) {
+      this.selectedSplitTag = tag;
+      this.customSplitTag = '';
+    } else if (tag) {
+      this.selectedSplitTag = OTHER_OPTION;
+      this.customSplitTag = tag;
+    }
+
     this.draftExercises.set(rt.exercises.map((ex) => ({ ...ex })));
     this.activePanel.set('new');
     if (typeof window !== 'undefined') {
@@ -677,17 +903,41 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
     this.activePanel.set(null);
   }
 
+  onMuscleGroupChange(group: string): void {
+    this.draftMuscle = group;
+    const options = this.currentExerciseOptions;
+    const alreadyAdded = new Set(this.draftExercises().map((e) => e.name));
+    const nextUnused = options.find((name) => !alreadyAdded.has(name));
+    this.selectedExercise = nextUnused ?? options[0] ?? OTHER_OPTION;
+    this.customExName = '';
+  }
+
+  onProfileChange(key: RepProfileKey): void {
+    this.draftProfile = key;
+    const profile = REP_PROFILES.find((p) => p.key === key);
+    if (profile) {
+      this.draftRest = profile.defaultRest;
+    }
+  }
+
   private resetBuilderState(): void {
     this.editingRoutineId.set(null);
-    this.editingDraftExId.set(null);
     this.newName = '';
-    this.newSplitTag = 'Personalizada';
-    this.draftExName = '';
-    this.draftMuscle = 'Geral';
+    this.selectedSplitTag = 'PPL';
+    this.customSplitTag = '';
+    this.draftExercises.set([]);
+    this.resetDraftExerciseForm();
+  }
+
+  private resetDraftExerciseForm(): void {
+    this.editingDraftExId.set(null);
+    this.draftMuscle = 'Peito';
+    this.selectedExercise = EXERCISE_CATALOG['Peito'][0];
+    this.customExName = '';
+    this.draftProfile = 'hypertrophy';
     this.draftInc = 2;
     this.draftSets = 3;
     this.draftRest = 90;
-    this.draftExercises.set([]);
   }
 
   startLive(rt: Routine): void {
@@ -841,24 +1091,37 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
 
   editDraftExercise(item: RoutineExercise): void {
     this.editingDraftExId.set(item.id);
-    this.draftExName = item.name;
-    this.draftMuscle = item.muscleGroup;
+
+    const matchedGroup =
+      (EXERCISE_CATALOG[item.muscleGroup]?.includes(item.name) ? item.muscleGroup : null) ??
+      Object.keys(EXERCISE_CATALOG).find((g) => EXERCISE_CATALOG[g].includes(item.name)) ??
+      (EXERCISE_CATALOG[item.muscleGroup] ? item.muscleGroup : 'Geral');
+
+    this.draftMuscle = matchedGroup;
+    if (EXERCISE_CATALOG[matchedGroup]?.includes(item.name)) {
+      this.selectedExercise = item.name;
+      this.customExName = '';
+    } else {
+      this.selectedExercise = OTHER_OPTION;
+      this.customExName = item.name;
+    }
+
+    this.draftProfile = this.detectRepProfile(item.repMin, item.repMax);
     this.draftInc = item.increment;
-    this.draftSets = item.targetSets;
-    this.draftRest = item.restSeconds;
+    this.draftSets = Math.min(8, Math.max(1, item.targetSets || 3));
+    this.draftRest = this.closestRest(item.restSeconds || 90);
   }
 
   cancelDraftExerciseEdit(): void {
-    this.editingDraftExId.set(null);
-    this.draftExName = '';
-    this.draftMuscle = 'Geral';
-    this.draftInc = 2;
-    this.draftSets = 3;
-    this.draftRest = 90;
+    this.resetDraftExerciseForm();
   }
 
   saveDraftExercise(): void {
-    if (!this.draftExName.trim()) return;
+    const exerciseName = this.getResolvedExerciseName();
+    if (!exerciseName) return;
+
+    const profile =
+      REP_PROFILES.find((p) => p.key === this.draftProfile) ?? REP_PROFILES[1];
     const editExId = this.editingDraftExId();
 
     if (editExId) {
@@ -868,31 +1131,39 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
             ? ex
             : {
                 ...ex,
-                name: this.draftExName.trim(),
-                muscleGroup: this.draftMuscle.trim() || 'Geral',
-                targetSets: Math.max(1, this.draftSets || 3),
+                name: exerciseName,
+                muscleGroup: this.draftMuscle,
+                targetSets: this.draftSets,
+                repMin: profile.repMin,
+                repMax: profile.repMax,
+                targetRir: profile.targetRir,
                 increment: this.draftInc,
-                restSeconds: Math.max(30, this.draftRest || 90),
+                restSeconds: this.draftRest,
               }
         )
       );
-      this.cancelDraftExerciseEdit();
+      this.resetDraftExerciseForm();
       return;
     }
 
     const next: RoutineExercise = {
       id: crypto.randomUUID(),
-      name: this.draftExName.trim(),
-      muscleGroup: this.draftMuscle.trim() || 'Geral',
-      targetSets: Math.max(1, this.draftSets || 3),
-      repMin: 8,
-      repMax: 12,
-      targetRir: 2,
+      name: exerciseName,
+      muscleGroup: this.draftMuscle,
+      targetSets: this.draftSets,
+      repMin: profile.repMin,
+      repMax: profile.repMax,
+      targetRir: profile.targetRir,
       increment: this.draftInc,
-      restSeconds: Math.max(30, this.draftRest || 90),
+      restSeconds: this.draftRest,
     };
+
     this.draftExercises.update((list) => [...list, next]);
-    this.draftExName = '';
+
+    const alreadyAdded = new Set(this.draftExercises().map((e) => e.name));
+    const nextUnused = this.currentExerciseOptions.find((name) => !alreadyAdded.has(name));
+    this.selectedExercise = nextUnused ?? OTHER_OPTION;
+    this.customExName = '';
   }
 
   removeDraftExercise(id: string): void {
@@ -903,14 +1174,14 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
   }
 
   async saveRoutine(): Promise<void> {
-    if (this.draftExName.trim()) {
+    if (this.editingDraftExId() && this.canAddDraftExercise) {
       this.saveDraftExercise();
     }
     if (!this.newName.trim() || this.draftExercises().length === 0) return;
 
     const payload: Omit<Routine, 'id'> = {
       name: this.newName.trim(),
-      splitTag: this.newSplitTag.trim() || 'Personalizada',
+      splitTag: this.getResolvedSplitTag(),
       exercises: this.draftExercises(),
     };
 
@@ -931,6 +1202,43 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
     await this.ws.deleteRoutine(id);
   }
 
+  dropDraftExercise(event: CdkDragDrop<RoutineExercise[]>): void {
+    if (event.previousIndex === event.currentIndex) return;
+    this.draftExercises.update((list) => {
+      const copy = [...list];
+      moveItemInArray(copy, event.previousIndex, event.currentIndex);
+      return copy;
+    });
+  }
+
+  private getResolvedExerciseName(): string {
+    return this.selectedExercise === OTHER_OPTION
+      ? this.customExName.trim()
+      : this.selectedExercise.trim();
+  }
+
+  private getResolvedSplitTag(): string {
+    if (this.selectedSplitTag === OTHER_OPTION) {
+      return this.customSplitTag.trim() || 'Personalizada';
+    }
+    return this.selectedSplitTag;
+  }
+
+  private detectRepProfile(repMin: number, repMax: number): RepProfileKey {
+    const exact = REP_PROFILES.find((p) => p.repMin === repMin && p.repMax === repMax);
+    if (exact) return exact.key;
+    if (repMax <= 6) return 'strength';
+    if (repMax <= 12) return 'hypertrophy';
+    if (repMax <= 15) return 'hypertrophy_high';
+    return 'conditioning';
+  }
+
+  private closestRest(sec: number): number {
+    return this.restOptions.reduce((prev, curr) =>
+      Math.abs(curr - sec) < Math.abs(prev - sec) ? curr : prev
+    );
+  }
+
   private startRest(sec: number): void {
     clearInterval(this.restTimerId);
     this.restLeft.set(sec);
@@ -943,13 +1251,4 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
       }
     }, 1000);
   }
-  
-  dropDraftExercise(event: CdkDragDrop<RoutineExercise[]>): void {
-  if (event.previousIndex === event.currentIndex) return;
-  this.draftExercises.update((list) => {
-    const copy = [...list];
-    moveItemInArray(copy, event.previousIndex, event.currentIndex);
-    return copy;
-  });
-}
 }
