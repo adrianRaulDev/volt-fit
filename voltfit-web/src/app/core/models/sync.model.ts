@@ -1,5 +1,6 @@
 export type SyncOperationType =
   | 'ADD_ROUTINE'
+  | 'UPDATE_ROUTINE'
   | 'DELETE_ROUTINE'
   | 'SAVE_SESSION'
   | 'ADD_METRIC'

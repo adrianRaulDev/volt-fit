@@ -157,6 +157,12 @@ export class WorkoutService {
         }
         break;
       }
+      case 'UPDATE_ROUTINE': {
+        const { id, routine } = item.payload as { id: string; routine: Omit<Routine, 'id'> };
+        const resolvedId = tempIdMap.get(id) ?? id;
+        await firstValueFrom(this.http.put<Routine>(`${this.API}/routines/${resolvedId}`, routine));
+        break;
+      }
       case 'DELETE_ROUTINE': {
         const { id } = item.payload as { id: string };
         const resolvedId = tempIdMap.get(id) ?? id;
@@ -206,6 +212,58 @@ export class WorkoutService {
     this.enqueue('ADD_ROUTINE', routine, tempId);
   }
 
+  async updateRoutine(id: string, routine: Omit<Routine, 'id'>): Promise<void> {
+    const user = this.auth.currentUser();
+
+    if (id.startsWith('temp_') && user) {
+      this.patch({
+        routines: this._state().routines.map((r) => (r.id === id ? { ...routine, id } : r)),
+      });
+      this.setQueue(
+        user.id,
+        this._queue().map((q) =>
+          q.type === 'ADD_ROUTINE' && q.tempId === id ? { ...q, payload: routine } : q
+        )
+      );
+      return;
+    }
+
+    if (this._isOnline()) {
+      try {
+        const updated = await firstValueFrom(
+          this.http.put<Routine>(`${this.API}/routines/${id}`, routine)
+        );
+        this.patch({
+          routines: this._state().routines.map((r) => (r.id === id ? updated : r)),
+        });
+        if (user) {
+          this.setQueue(
+            user.id,
+            this._queue().filter(
+              (q) => !(q.type === 'UPDATE_ROUTINE' && (q.payload as { id?: string })?.id === id)
+            )
+          );
+        }
+        return;
+      } catch (err) {
+        if (!this.isOfflineOrTransientError(err)) throw err;
+      }
+    }
+
+    this.patch({
+      routines: this._state().routines.map((r) => (r.id === id ? { ...routine, id } : r)),
+    });
+    if (user) {
+      this.setQueue(
+        user.id,
+        this._queue().filter(
+          (q) => !(q.type === 'UPDATE_ROUTINE' && (q.payload as { id?: string })?.id === id)
+        )
+      );
+    }
+    this.enqueue('UPDATE_ROUTINE', { id, routine });
+  }
+
   async deleteRoutine(id: string): Promise<void> {
     const user = this.auth.currentUser();
 
@@ -216,6 +274,15 @@ export class WorkoutService {
         this._queue().filter((q) => q.tempId !== id)
       );
       return;
+    }
+
+    if (user) {
+      this.setQueue(
+        user.id,
+        this._queue().filter(
+          (q) => !(q.type === 'UPDATE_ROUTINE' && (q.payload as { id?: string })?.id === id)
+        )
+      );
     }
 
     if (this._isOnline()) {

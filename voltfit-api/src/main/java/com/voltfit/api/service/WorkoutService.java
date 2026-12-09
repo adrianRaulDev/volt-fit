@@ -163,4 +163,16 @@ public class WorkoutService {
         }
         return sb.toString();
     }
+
+    @Transactional
+    public Routine updateRoutine(User user, UUID id, CreateRoutineRequest dto) {
+        Routine routine = routineRepository.findByIdAndUserId(id, user.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Ficha não encontrada."));
+
+        routine.setName(dto.name().trim());
+        routine.setSplitTag(dto.splitTag() != null ? dto.splitTag().trim() : null);
+        routine.setExercises(dto.exercises());
+
+        return routineRepository.save(routine);
+    }
 }

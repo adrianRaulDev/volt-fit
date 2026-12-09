@@ -213,15 +213,15 @@ import {
           </section>
         }
 
-        <!-- Multi-Exercise Custom Routine Builder -->
+        <!-- Multi-Exercise Custom Routine Builder (Create & Edit) -->
         @if (activePanel() === 'new') {
-          <section class="card stack-sm animate-in">
+          <section class="card stack-sm animate-in" [class.card-accent]="!!editingRoutineId()">
             <div class="row-between">
               <div>
-                <span class="eyebrow">Builder</span>
-                <h3>Nova Ficha Personalizada</h3>
+                <span class="eyebrow">{{ editingRoutineId() ? 'Editando Ficha' : 'Builder' }}</span>
+                <h3>{{ editingRoutineId() ? 'Editar Ficha' : 'Nova Ficha Personalizada' }}</h3>
               </div>
-              <button class="btn btn-ghost btn-icon" (click)="activePanel.set(null)">✕</button>
+              <button class="btn btn-ghost btn-icon" (click)="closeBuilder()">✕</button>
             </div>
 
             <div class="grid-2">
@@ -230,7 +230,12 @@ import {
             </div>
 
             <div class="builder-box stack-sm">
-              <span class="eyebrow">Adicionar Exercício</span>
+              <div class="row-between">
+                <span class="eyebrow">{{ editingDraftExId() ? 'Editando Exercício' : 'Adicionar Exercício' }}</span>
+                @if (editingDraftExId()) {
+                  <button type="button" class="link-btn" (click)="cancelDraftExerciseEdit()">Cancelar edição</button>
+                }
+              </div>
               <div class="grid-2">
                 <input class="input" [(ngModel)]="draftExName" placeholder="Ex.: Supino Reto" />
                 <input class="input" [(ngModel)]="draftMuscle" placeholder="Músculo (Peito)" />
@@ -245,20 +250,23 @@ import {
                 <input class="input mono" type="number" min="1" max="8" [(ngModel)]="draftSets" placeholder="Séries" />
                 <input class="input mono" type="number" min="30" max="300" step="15" [(ngModel)]="draftRest" placeholder="Desc. (s)" />
               </div>
-              <button type="button" class="btn btn-ghost btn-sm" (click)="addDraftExercise()">
-                + Incluir Exercício na Ficha
+              <button type="button" class="btn btn-ghost btn-sm" (click)="saveDraftExercise()">
+                {{ editingDraftExId() ? 'Atualizar Exercício' : '+ Incluir Exercício na Ficha' }}
               </button>
             </div>
 
             @if (draftExercises().length > 0) {
               <div class="draft-list">
                 @for (item of draftExercises(); track item.id) {
-                  <div class="draft-row">
+                  <div class="draft-row" [class.editing]="editingDraftExId() === item.id">
                     <div>
                       <strong>{{ item.name }}</strong>
                       <small class="muted mono">{{ item.muscleGroup }} • {{ item.targetSets }}×{{ item.repMin }}-{{ item.repMax }} • ±{{ item.increment }}kg</small>
                     </div>
-                    <button type="button" class="btn btn-danger btn-sm" (click)="removeDraftExercise(item.id)">✕</button>
+                    <div class="draft-actions">
+                      <button type="button" class="btn btn-ghost btn-sm" (click)="editDraftExercise(item)">Editar</button>
+                      <button type="button" class="btn btn-danger btn-sm" (click)="removeDraftExercise(item.id)">✕</button>
+                    </div>
                   </div>
                 }
               </div>
@@ -267,8 +275,8 @@ import {
             <button
               class="btn btn-lime"
               [disabled]="!newName.trim() || (draftExercises().length === 0 && !draftExName.trim())"
-              (click)="createRoutine()">
-              Salvar Ficha
+              (click)="saveRoutine()">
+              {{ editingRoutineId() ? 'Salvar Alterações' : 'Salvar Ficha' }}
             </button>
           </section>
         }
@@ -301,7 +309,10 @@ import {
 
               <div class="card-foot">
                 <span class="small muted mono">{{ rt.exercises.length }} exercício(s)</span>
-                <button class="link-danger" (click)="ws.deleteRoutine(rt.id)">Excluir ficha</button>
+                <div class="foot-actions">
+                  <button type="button" class="link-edit" (click)="startEdit(rt)">Editar</button>
+                  <button type="button" class="link-danger" (click)="deleteRoutine(rt.id)">Excluir ficha</button>
+                </div>
               </div>
             </article>
           } @empty {
@@ -348,12 +359,19 @@ import {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
       padding: 9px 11px;
       border-radius: 11px;
       background: var(--surface-2);
+      border: 1px solid transparent;
+    }
+    .draft-row.editing {
+      border-color: var(--lime-border);
+      background: var(--lime-dim);
     }
     .draft-row strong { display: block; font-size: 0.84rem; }
     .draft-row small { font-size: 0.72rem; }
+    .draft-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .routine-card { display: flex; flex-direction: column; gap: 12px; }
     .routine-card h3 { font-size: 1.05rem; font-weight: 800; margin-top: 6px; letter-spacing: -0.02em; }
     .ex-preview { display: flex; flex-direction: column; gap: 6px; }
@@ -373,6 +391,19 @@ import {
       align-items: center;
       padding-top: 8px;
       border-top: 1px solid var(--border);
+    }
+    .foot-actions {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .link-edit {
+      background: none;
+      border: none;
+      color: var(--lime);
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
     }
     .link-danger {
       background: none;
@@ -500,6 +531,8 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
   private startedAt = 0;
 
   activePanel = signal<'new' | 'gen' | null>(null);
+  editingRoutineId = signal<string | null>(null);
+  editingDraftExId = signal<string | null>(null);
 
   // Builder state
   newName = '';
@@ -549,7 +582,48 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
   }
 
   openPanel(p: 'new' | 'gen'): void {
-    this.activePanel.set(this.activePanel() === p ? null : p);
+    if (p === 'new') {
+      if (this.activePanel() === 'new' && !this.editingRoutineId()) {
+        this.closeBuilder();
+      } else {
+        this.resetBuilderState();
+        this.activePanel.set('new');
+      }
+      return;
+    }
+
+    this.resetBuilderState();
+    this.activePanel.set(this.activePanel() === 'gen' ? null : 'gen');
+  }
+
+  startEdit(rt: Routine): void {
+    this.resetBuilderState();
+    this.editingRoutineId.set(rt.id);
+    this.newName = rt.name;
+    this.newSplitTag = rt.splitTag || 'Personalizada';
+    this.draftExercises.set(rt.exercises.map((ex) => ({ ...ex })));
+    this.activePanel.set('new');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  closeBuilder(): void {
+    this.resetBuilderState();
+    this.activePanel.set(null);
+  }
+
+  private resetBuilderState(): void {
+    this.editingRoutineId.set(null);
+    this.editingDraftExId.set(null);
+    this.newName = '';
+    this.newSplitTag = 'Personalizada';
+    this.draftExName = '';
+    this.draftMuscle = 'Geral';
+    this.draftInc = 2;
+    this.draftSets = 3;
+    this.draftRest = 90;
+    this.draftExercises.set([]);
   }
 
   startLive(rt: Routine): void {
@@ -701,8 +775,47 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
     this.activePanel.set(null);
   }
 
-  addDraftExercise(): void {
+  editDraftExercise(item: RoutineExercise): void {
+    this.editingDraftExId.set(item.id);
+    this.draftExName = item.name;
+    this.draftMuscle = item.muscleGroup;
+    this.draftInc = item.increment;
+    this.draftSets = item.targetSets;
+    this.draftRest = item.restSeconds;
+  }
+
+  cancelDraftExerciseEdit(): void {
+    this.editingDraftExId.set(null);
+    this.draftExName = '';
+    this.draftMuscle = 'Geral';
+    this.draftInc = 2;
+    this.draftSets = 3;
+    this.draftRest = 90;
+  }
+
+  saveDraftExercise(): void {
     if (!this.draftExName.trim()) return;
+    const editExId = this.editingDraftExId();
+
+    if (editExId) {
+      this.draftExercises.update((list) =>
+        list.map((ex) =>
+          ex.id !== editExId
+            ? ex
+            : {
+                ...ex,
+                name: this.draftExName.trim(),
+                muscleGroup: this.draftMuscle.trim() || 'Geral',
+                targetSets: Math.max(1, this.draftSets || 3),
+                increment: this.draftInc,
+                restSeconds: Math.max(30, this.draftRest || 90),
+              }
+        )
+      );
+      this.cancelDraftExerciseEdit();
+      return;
+    }
+
     const next: RoutineExercise = {
       id: crypto.randomUUID(),
       name: this.draftExName.trim(),
@@ -720,22 +833,38 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
 
   removeDraftExercise(id: string): void {
     this.draftExercises.update((list) => list.filter((e) => e.id !== id));
+    if (this.editingDraftExId() === id) {
+      this.cancelDraftExerciseEdit();
+    }
   }
 
-  async createRoutine(): Promise<void> {
+  async saveRoutine(): Promise<void> {
     if (this.draftExName.trim()) {
-      this.addDraftExercise();
+      this.saveDraftExercise();
     }
     if (!this.newName.trim() || this.draftExercises().length === 0) return;
 
-    await this.ws.addRoutine({
+    const payload: Omit<Routine, 'id'> = {
       name: this.newName.trim(),
       splitTag: this.newSplitTag.trim() || 'Personalizada',
       exercises: this.draftExercises(),
-    });
-    this.newName = '';
-    this.draftExercises.set([]);
-    this.activePanel.set(null);
+    };
+
+    const editId = this.editingRoutineId();
+    if (editId) {
+      await this.ws.updateRoutine(editId, payload);
+    } else {
+      await this.ws.addRoutine(payload);
+    }
+
+    this.closeBuilder();
+  }
+
+  async deleteRoutine(id: string): Promise<void> {
+    if (this.editingRoutineId() === id) {
+      this.closeBuilder();
+    }
+    await this.ws.deleteRoutine(id);
   }
 
   private startRest(sec: number): void {

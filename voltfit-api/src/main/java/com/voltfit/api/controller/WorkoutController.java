@@ -89,4 +89,11 @@ public class WorkoutController {
                 .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
                 .body(workoutService.exportSessionsCsv(user));
     }
+
+    @PutMapping("/routines/{id}")
+    public Routine updateRoutine(@AuthenticationPrincipal User user,
+                                 @PathVariable UUID id,
+                                 @Valid @RequestBody CreateRoutineRequest dto) {
+        return workoutService.updateRoutine(user, id, dto);
+    }
 }
