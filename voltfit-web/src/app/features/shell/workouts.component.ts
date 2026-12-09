@@ -9,11 +9,18 @@ import {
   RoutineExercise,
   SetType,
 } from '../../core/models/workout.model';
+import {
+  CdkDrag,
+  CdkDragDrop,
+  CdkDragHandle,
+  CdkDropList,
+  moveItemInArray,
+} from '@angular/cdk/drag-drop';
 
 @Component({
   selector: 'app-workouts',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, CdkDropList, CdkDrag, CdkDragHandle],
   template: `
     @if (activeRoutine()) {
       <!-- LIVE WORKOUT HUD -->
@@ -256,10 +263,32 @@ import {
             </div>
 
             @if (draftExercises().length > 0) {
-              <div class="draft-list">
+              <div
+                class="draft-list"
+                cdkDropList
+                [cdkDropListData]="draftExercises()"
+                (cdkDropListDropped)="dropDraftExercise($event)">
                 @for (item of draftExercises(); track item.id) {
-                  <div class="draft-row" [class.editing]="editingDraftExId() === item.id">
-                    <div>
+                  <div
+                    class="draft-row"
+                    cdkDrag
+                    cdkDragLockAxis="y"
+                    [class.editing]="editingDraftExId() === item.id">
+                    <button
+                      type="button"
+                      class="drag-handle"
+                      cdkDragHandle
+                      aria-label="Arrastar para reordenar exercício">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <circle cx="9" cy="6" r="1.5" />
+                        <circle cx="15" cy="6" r="1.5" />
+                        <circle cx="9" cy="12" r="1.5" />
+                        <circle cx="15" cy="12" r="1.5" />
+                        <circle cx="9" cy="18" r="1.5" />
+                        <circle cx="15" cy="18" r="1.5" />
+                      </svg>
+                    </button>
+                    <div class="draft-info">
                       <strong>{{ item.name }}</strong>
                       <small class="muted mono">{{ item.muscleGroup }} • {{ item.targetSets }}×{{ item.repMin }}-{{ item.repMax }} • ±{{ item.increment }}kg</small>
                     </div>
@@ -513,6 +542,41 @@ import {
       border-color: var(--lime);
       color: #070709;
       box-shadow: 0 0 14px rgba(184, 255, 0, 0.35);
+    }
+    .drag-handle {
+      width: 28px;
+      height: 36px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      display: grid;
+      place-items: center;
+      cursor: grab;
+      touch-action: none;
+      flex-shrink: 0;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+    .drag-handle:hover {
+      color: var(--lime);
+      background: var(--bg-elevated);
+    }
+    .drag-handle:active {
+      cursor: grabbing;
+    }
+    .draft-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .cdk-drag-placeholder {
+      opacity: 0.25;
+      border: 1px dashed var(--lime-border);
+    }
+    .cdk-drag-animating {
+      transition: transform 180ms cubic-bezier(0, 0, 0.2, 1);
+    }
+    .draft-list.cdk-drop-list-dragging .draft-row:not(.cdk-drag-placeholder) {
+      transition: transform 180ms cubic-bezier(0, 0, 0.2, 1);
     }
   `],
 })
@@ -879,4 +943,13 @@ export class WorkoutsComponent implements OnInit, OnDestroy {
       }
     }, 1000);
   }
+  
+  dropDraftExercise(event: CdkDragDrop<RoutineExercise[]>): void {
+  if (event.previousIndex === event.currentIndex) return;
+  this.draftExercises.update((list) => {
+    const copy = [...list];
+    moveItemInArray(copy, event.previousIndex, event.currentIndex);
+    return copy;
+  });
+}
 }
